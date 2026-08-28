@@ -40,8 +40,8 @@ this file; edit `AGENTS.md` only.
   side chat, so per-mount leases multiply room joins and duplicate row maps for
   one list — the same problem `use-machine-flock-rows.ts` ref-counts away. The
   shared snapshot is also identity-stable across mounts, which is what lets the
-  selection and composer-menu memos built on it actually hit. MCP servers and
-  Agent Roles are two row families of that ONE document, so
+  selection and composer-menu memos built on it actually hit. MCP servers, the
+  workspace MCP gate, and Agent Roles are three row families of that ONE document, so
   `use-workspace-mcp-catalog.ts` and `use-workspace-agent-roles.ts` both derive
   from that room rather than opening a second one.
 - Catalog `upsert`/`remove` (Agent Roles and MCP alike) resolve on DURABILITY;

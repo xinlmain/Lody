@@ -1,9 +1,6 @@
 import { normalizeAgentRole, type AgentRole } from './agent-role';
 import type { AgentRoleId, McpServerId, WorkspaceId } from './ids';
-import {
-  isWorkspaceMcpServerMeta,
-  type WorkspaceMcpServerMeta,
-} from './workspace-mcp';
+import { isWorkspaceMcpServerMeta, type WorkspaceMcpServerMeta } from './workspace-mcp';
 
 export const WORKSPACE_FLOCK_DOC_STREAM_SEGMENT = 'wf';
 const WORKSPACE_FLOCK_DOC_NAME = 'workspace';
@@ -12,8 +9,16 @@ export const getWorkspaceFlockDocId = (workspaceId: WorkspaceId): string =>
   `${workspaceId}:${WORKSPACE_FLOCK_DOC_STREAM_SEGMENT}:${WORKSPACE_FLOCK_DOC_NAME}`;
 
 export type WorkspaceFlockMcpServerKey = ['mcpServer', McpServerId];
+export type WorkspaceFlockMcpConfigKey = ['mcpConfig', 'settings'];
 export type WorkspaceFlockAgentRoleKey = ['agentRole', AgentRoleId];
-export type WorkspaceFlockKey = WorkspaceFlockMcpServerKey | WorkspaceFlockAgentRoleKey;
+export type WorkspaceFlockKey =
+  | WorkspaceFlockMcpServerKey
+  | WorkspaceFlockMcpConfigKey
+  | WorkspaceFlockAgentRoleKey;
+
+export type WorkspaceMcpConfig = {
+  enabled: boolean;
+};
 
 /**
  * Every family stored in the one workspace document.
@@ -24,10 +29,11 @@ export type WorkspaceFlockKey = WorkspaceFlockMcpServerKey | WorkspaceFlockAgent
  * data moved between documents and no window where a Role exists in both or
  * neither.
  */
-export const WORKSPACE_FLOCK_ROW_FAMILIES = ['mcpServer', 'agentRole'] as const;
+export const WORKSPACE_FLOCK_ROW_FAMILIES = ['mcpServer', 'mcpConfig', 'agentRole'] as const;
 
 export const workspaceFlockKeys = {
   mcpServer: (id: McpServerId): WorkspaceFlockMcpServerKey => ['mcpServer', id],
+  mcpConfig: (): WorkspaceFlockMcpConfigKey => ['mcpConfig', 'settings'],
   agentRole: (id: AgentRoleId): WorkspaceFlockAgentRoleKey => ['agentRole', id],
 } as const;
 
@@ -36,6 +42,10 @@ export type ParsedWorkspaceFlockKey =
       kind: 'mcpServer';
       key: WorkspaceFlockMcpServerKey;
       mcpServerId: McpServerId;
+    }
+  | {
+      kind: 'mcpConfig';
+      key: WorkspaceFlockMcpConfigKey;
     }
   | {
       kind: 'agentRole';
@@ -57,6 +67,9 @@ export const parseWorkspaceFlockKey = (
     const mcpServerId = id as McpServerId;
     return { kind: 'mcpServer', key: workspaceFlockKeys.mcpServer(mcpServerId), mcpServerId };
   }
+  if (key[0] === 'mcpConfig' && id === 'settings') {
+    return { kind: 'mcpConfig', key: workspaceFlockKeys.mcpConfig() };
+  }
   if (key[0] === 'agentRole') {
     const agentRoleId = id as AgentRoleId;
     return { kind: 'agentRole', key: workspaceFlockKeys.agentRole(agentRoleId), agentRoleId };
@@ -68,11 +81,18 @@ export type WorkspaceFlockMcpServerRow = {
   key: WorkspaceFlockMcpServerKey;
   value: WorkspaceMcpServerMeta;
 };
+export type WorkspaceFlockMcpConfigRow = {
+  key: WorkspaceFlockMcpConfigKey;
+  value: WorkspaceMcpConfig;
+};
 export type WorkspaceFlockAgentRoleRow = {
   key: WorkspaceFlockAgentRoleKey;
   value: AgentRole;
 };
-export type WorkspaceFlockRow = WorkspaceFlockMcpServerRow | WorkspaceFlockAgentRoleRow;
+export type WorkspaceFlockRow =
+  | WorkspaceFlockMcpServerRow
+  | WorkspaceFlockMcpConfigRow
+  | WorkspaceFlockAgentRoleRow;
 export type WorkspaceFlockRowId = string & { __brand: 'WorkspaceFlockRowId' };
 export type WorkspaceFlockRowMap = Record<WorkspaceFlockRowId, WorkspaceFlockRow>;
 
@@ -108,6 +128,16 @@ export const parseWorkspaceFlockRow = (
     }
     return { key: parsedKey.key, value };
   }
+  if (parsedKey.kind === 'mcpConfig') {
+    if (
+      typeof value !== 'object' ||
+      value === null ||
+      typeof (value as { enabled?: unknown }).enabled !== 'boolean'
+    ) {
+      return undefined;
+    }
+    return { key: parsedKey.key, value: { enabled: (value as WorkspaceMcpConfig).enabled } };
+  }
   // Normalized rather than merely validated: an option key an older client
   // should never have written must not survive into a Session config just
   // because it is already in the document.
@@ -120,6 +150,9 @@ export const parseWorkspaceFlockRow = (
 
 const isMcpServerRow = (row: WorkspaceFlockRow): row is WorkspaceFlockMcpServerRow =>
   row.key[0] === 'mcpServer';
+
+const isMcpConfigRow = (row: WorkspaceFlockRow): row is WorkspaceFlockMcpConfigRow =>
+  row.key[0] === 'mcpConfig';
 
 const isAgentRoleRow = (row: WorkspaceFlockRow): row is WorkspaceFlockAgentRoleRow =>
   row.key[0] === 'agentRole';
@@ -157,6 +190,10 @@ export const listWorkspaceMcpServers = (rows: WorkspaceFlockRowMap): WorkspaceMc
     .map((row) => row.value)
     .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
 
+/** Legacy workspaces have no config row and keep the historical enabled behavior. */
+export const getWorkspaceMcpEnabled = (rows: WorkspaceFlockRowMap): boolean =>
+  Object.values(rows).find(isMcpConfigRow)?.value.enabled ?? true;
+
 export const listWorkspaceAgentRoles = (rows: WorkspaceFlockRowMap): AgentRole[] =>
   Object.values(rows)
     .filter(isAgentRoleRow)
@@ -181,6 +218,11 @@ export const deleteWorkspaceMcpServerFromFlock = (
   flock: WorkspaceFlockWritableFlock,
   id: McpServerId
 ): boolean => deleteWorkspaceFlockRow(flock, workspaceFlockKeys.mcpServer(id));
+
+export const writeWorkspaceMcpConfigToFlock = (
+  flock: WorkspaceFlockWritableFlock,
+  config: WorkspaceMcpConfig
+): boolean => writeWorkspaceFlockRow(flock, workspaceFlockKeys.mcpConfig(), config);
 
 export const writeWorkspaceAgentRoleToFlock = (
   flock: WorkspaceFlockWritableFlock,

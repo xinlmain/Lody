@@ -3,10 +3,15 @@ import { useAtomValue } from 'jotai';
 import type { McpServerId, WorkspaceMcpServerMeta } from '@lody/shared';
 import { activeWorkspaceRuntimeAtom } from '@/atoms/runtime';
 import { useWorkspaceCatalog } from '@/hooks/use-workspace-catalog';
-import { deleteWorkspaceMcpServer, putWorkspaceMcpServer } from '@/lib/workspace-catalog-write';
+import {
+  deleteWorkspaceMcpServer,
+  putWorkspaceMcpServer,
+  writeWorkspaceMcpConfig,
+} from '@/lib/workspace-catalog-write';
 
 export type WorkspaceMcpCatalogSnapshot = {
   servers: WorkspaceMcpServerMeta[];
+  mcpEnabled: boolean;
   synced: boolean;
 };
 
@@ -27,6 +32,7 @@ export function useWorkspaceMcpCatalogActions(): {
   /** Resolves on durability; the upload runs on its own and is not reported. */
   upsert: (entry: WorkspaceMcpServerMeta) => Promise<void>;
   remove: (id: McpServerId) => Promise<void>;
+  setEnabled: (enabled: boolean) => Promise<void>;
 } {
   const runtime = useAtomValue(activeWorkspaceRuntimeAtom);
   const upsert = useCallback(
@@ -43,5 +49,12 @@ export function useWorkspaceMcpCatalogActions(): {
     },
     [runtime]
   );
-  return { upsert, remove };
+  const setEnabled = useCallback(
+    async (enabled: boolean) => {
+      if (!runtime) throw new Error('Workspace runtime is unavailable');
+      return writeWorkspaceMcpConfig(runtime, { enabled });
+    },
+    [runtime]
+  );
+  return { upsert, remove, setEnabled };
 }

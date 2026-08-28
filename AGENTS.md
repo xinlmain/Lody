@@ -50,8 +50,11 @@ private service secrets, and the Web and mobile app sources.
   `LodyAI/acp-extension-core`. Keep shared ACP extension contracts there and consume
   them through the root pnpm workspace; do not duplicate those contracts locally.
 - Never commit captured user/agent transcripts; fixtures must be synthetic.
-- Workspace MCP has exactly two durable layers: catalog entries in the workspace Flock
-  document and selected ids in each user turn input config. Do not add machine bindings.
+- Workspace MCP has one durable workspace-wide enabled gate plus exactly two selection
+  layers: catalog entries in the workspace Flock document and selected ids in each user
+  turn input config. The gate defaults enabled for legacy workspaces and, when disabled,
+  ACP startup mounts neither the built-in Lody MCP nor selected catalog servers. Do not add
+  machine bindings.
   Preserve `mcpServerIds: []` as an explicit empty selection; dispatch must carry the
   driving turn's selection into ACP startup rather than rereading session history.
 - Workspace catalog mutations (MCP servers and Agent Roles) are durable on the local

@@ -57,6 +57,9 @@ arrive: context/message-flow.md "Upstream".
   The same session entry carries the driving Turn's `taskToolsEnabled` bit (HTTP header or
   stdio allowlisted environment). Missing/false keeps the Lody MCP server itself mounted but
   removes every `lody_task_*` tool; a replacement or restored ACP session must preserve that bit.
+  The workspace Flock document also carries the workspace-wide MCP gate. Resolve it before
+  `newSession`; when disabled, pass an empty server list so neither the built-in Lody MCP nor
+  selected catalog servers reach the agent runtime.
   Workspace MCP resolution is TWO phases and must stay that way:
   `loadExternalMcpServers` (catalog sync + document read) is invoked BEFORE
   `initialize` so its remote round trip overlaps spawn and the handshake, and

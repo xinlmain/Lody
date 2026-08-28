@@ -34,6 +34,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/ui/dial
 import { Switch } from '@/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 import { settingContainerClass } from '.';
+import { CompactRow, CompactSection } from './compact-layout';
 import { McpConnectionForm, type McpConnectionFormValue } from './mcp-connection-form';
 
 type EditorState = { mode: 'add' } | { mode: 'edit'; entry: WorkspaceMcpServerMeta };
@@ -43,13 +44,14 @@ export function McpSetting() {
   const postHog = usePostHog();
   const isMobile = useIsMobile();
   const user = useAtomValue(userAtom);
-  const { servers, synced } = useWorkspaceMcpCatalog();
-  const { upsert, remove } = useWorkspaceMcpCatalogActions();
+  const { servers, synced, mcpEnabled } = useWorkspaceMcpCatalog();
+  const { upsert, remove, setEnabled } = useWorkspaceMcpCatalogActions();
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();
   const [pendingRemoval, setPendingRemoval] = useState<WorkspaceMcpServerMeta | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [updatingEnabled, setUpdatingEnabled] = useState(false);
 
   const openEditor = (next: EditorState) => {
     setError(undefined);
@@ -125,9 +127,30 @@ export function McpSetting() {
 
   const addLabel = t('settings.mcp.add');
 
+  const toggleMcpEnabled = async (enabled: boolean) => {
+    setUpdatingEnabled(true);
+    try {
+      await setEnabled(enabled);
+      capturePostHogEvent(postHog, 'workspace/mcp_enabled_changed', {
+        source: 'settings',
+        enabled,
+      });
+    } catch (cause) {
+      console.error('Failed to update workspace MCP gate', cause);
+    } finally {
+      setUpdatingEnabled(false);
+    }
+  };
+
   return (
     <div className={settingContainerClass}>
       <p className="text-xs leading-snug text-muted-foreground">{t('settings.mcp.description')}</p>
+
+      <McpEnabledRow
+        enabled={mcpEnabled}
+        pending={updatingEnabled}
+        onEnabledChange={(enabled) => void toggleMcpEnabled(enabled)}
+      />
 
       <section className="flex flex-col">
         <div className="flex items-center justify-between gap-2 pb-1 pt-0.5">
@@ -261,6 +284,30 @@ export function McpSetting() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+export function McpEnabledRow({
+  enabled,
+  pending = false,
+  onEnabledChange,
+}: {
+  enabled: boolean;
+  pending?: boolean;
+  onEnabledChange: (enabled: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <CompactSection>
+      <CompactRow label={t('settings.mcp.enabled')} helper={t('settings.mcp.enabledHint')}>
+        <Switch
+          checked={enabled}
+          disabled={pending}
+          aria-label={t('settings.mcp.enabled')}
+          onCheckedChange={onEnabledChange}
+        />
+      </CompactRow>
+    </CompactSection>
   );
 }
 

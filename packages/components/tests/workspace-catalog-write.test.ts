@@ -11,6 +11,7 @@ import {
   deleteWorkspaceMcpServer,
   putWorkspaceMcpServer,
   uploadWorkspaceCatalog,
+  writeWorkspaceMcpConfig,
   writeWorkspaceAgentRole,
   type WorkspaceCatalogWriteDeps,
 } from '../src/lib/workspace-catalog-write';
@@ -103,6 +104,17 @@ describe('workspace catalog writes', () => {
     await deleteWorkspaceMcpServer(removal.deps, entry.id);
     expect(removal.calls).toContain('flockRowDelete');
     expect(removal.calls).not.toContain('syncOnce:end');
+  });
+
+  it('persists the workspace-wide MCP gate as a catalog row', async () => {
+    const write = createDeps();
+    await writeWorkspaceMcpConfig(write.deps, { enabled: false });
+    expect(write.deps.writer.flockRowPut).toHaveBeenCalledWith(
+      'workspace-1:wf:workspace',
+      ['mcpConfig', 'settings'],
+      { enabled: false }
+    );
+    expect(write.calls).not.toContain('syncOnce:end');
   });
 
   it('never turns a failed upload into a failed write', async () => {

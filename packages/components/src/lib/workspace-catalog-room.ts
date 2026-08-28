@@ -1,5 +1,6 @@
 import {
   applyWorkspaceFlockRowEvents,
+  getWorkspaceMcpEnabled,
   getWorkspaceFlockDocId,
   listWorkspaceAgentRoles,
   listWorkspaceMcpServers,
@@ -22,6 +23,8 @@ import type { WorkspaceRuntime } from '@/atoms/runtime';
 export type WorkspaceCatalogSnapshot = {
   servers: WorkspaceMcpServerMeta[];
   roles: AgentRole[];
+  /** Workspace-wide gate for both built-in and catalog MCP servers. */
+  mcpEnabled: boolean;
   /** True once the first remote sync landed, which makes an empty catalog authoritative. */
   synced: boolean;
 };
@@ -33,6 +36,7 @@ const EMPTY_ROWS = Object.freeze({}) as WorkspaceFlockRowMap;
 export const EMPTY_WORKSPACE_CATALOG: WorkspaceCatalogSnapshot = Object.freeze({
   servers: Object.freeze([]) as unknown as WorkspaceMcpServerMeta[],
   roles: Object.freeze([]) as unknown as AgentRole[],
+  mcpEnabled: true,
   synced: false,
 });
 
@@ -62,7 +66,7 @@ const ROOMS = new WeakMap<WorkspaceRuntime, SharedCatalogRoom>();
  * (and vice versa). Rows are identity-stable across
  * `applyWorkspaceFlockRowEvents`, so element identity is the whole comparison.
  */
-const reuseUnchanged = <T,>(previous: T[], next: T[]): T[] =>
+const reuseUnchanged = <T>(previous: T[], next: T[]): T[] =>
   previous.length === next.length && previous.every((item, index) => item === next[index])
     ? previous
     : next;
@@ -72,14 +76,16 @@ function publish(room: SharedCatalogRoom, rows: WorkspaceFlockRowMap, synced: bo
   room.rows = rows;
   const servers = reuseUnchanged(room.snapshot.servers, listWorkspaceMcpServers(rows));
   const roles = reuseUnchanged(room.snapshot.roles, listWorkspaceAgentRoles(rows));
+  const mcpEnabled = getWorkspaceMcpEnabled(rows);
   if (
     servers === room.snapshot.servers &&
     roles === room.snapshot.roles &&
+    mcpEnabled === room.snapshot.mcpEnabled &&
     room.snapshot.synced === synced
   ) {
     return;
   }
-  room.snapshot = { servers, roles, synced };
+  room.snapshot = { servers, roles, mcpEnabled, synced };
   for (const listener of room.listeners) {
     listener(room.snapshot);
   }

@@ -5,6 +5,7 @@ import {
   type AgentRoleId,
   type McpServerId,
   type WorkspaceId,
+  type WorkspaceMcpConfig,
   type WorkspaceMcpServerMeta,
 } from '@lody/shared';
 import type { WorkspaceRuntime } from '@/atoms/runtime';
@@ -76,6 +77,11 @@ export const deleteWorkspaceMcpServer = (
   deps: WorkspaceCatalogWriteDeps,
   id: McpServerId
 ): Promise<void> => deleteRow(deps, workspaceFlockKeys.mcpServer(id));
+
+export const writeWorkspaceMcpConfig = (
+  deps: WorkspaceCatalogWriteDeps,
+  config: WorkspaceMcpConfig
+): Promise<void> => putRow(deps, workspaceFlockKeys.mcpConfig(), config);
 
 /**
  * Write a Role — created, edited, shared, or unshared.

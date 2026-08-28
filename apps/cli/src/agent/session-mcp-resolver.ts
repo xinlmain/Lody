@@ -1,5 +1,6 @@
 import {
   getWorkspaceFlockDocId,
+  getWorkspaceMcpEnabled,
   getWorkspaceMcpCatalog,
   readWorkspaceFlockRowsFromFlock,
   resolveSessionMcpServers,
@@ -18,7 +19,7 @@ import { formatErrorMessage } from '@/utils/format-error';
  */
 export type SessionMcpCatalogSelector = (
   agentCapabilities: ResolveSessionMcpServersInput['agentCapabilities']
-) => ResolveSessionMcpServersResult;
+) => ResolveSessionMcpServersResult & { mcpEnabled: boolean };
 
 export type LoadSessionMcpCatalogInput = {
   repo: {
@@ -34,7 +35,16 @@ export type LoadSessionMcpCatalogInput = {
 
 const CATALOG_SYNC_TIMEOUT_MS = 5_000;
 
-const EMPTY_SELECTION: SessionMcpCatalogSelector = () => ({ servers: [], problems: [] });
+const EMPTY_ENABLED_SELECTION: SessionMcpCatalogSelector = () => ({
+  mcpEnabled: true,
+  servers: [],
+  problems: [],
+});
+const DISABLED_SELECTION: SessionMcpCatalogSelector = () => ({
+  mcpEnabled: false,
+  servers: [],
+  problems: [],
+});
 
 /**
  * Loads the workspace MCP catalog for an ACP session start.
@@ -44,17 +54,14 @@ const EMPTY_SELECTION: SessionMcpCatalogSelector = () => ({ servers: [], problem
  * plus a document read — can overlap process spawn and the ACP handshake
  * instead of adding a round trip between `initialize` and `newSession`.
  *
- * Best effort. Configuration failures come back as problems on the selector so
- * the agent still starts with its built-in MCP.
+ * Best effort. The workspace-wide gate is read from the same document before
+ * ACP startup. When disabled, the selector suppresses both the built-in Lody
+ * MCP and every catalog server.
  */
 export const loadSessionMcpCatalog = async (
   input: LoadSessionMcpCatalogInput
 ): Promise<SessionMcpCatalogSelector> => {
   const { logger, selectedIds, sessionId } = input;
-  if (selectedIds.length === 0) {
-    return EMPTY_SELECTION;
-  }
-
   const docId = getWorkspaceFlockDocId(input.workspaceId);
   if (input.syncFlockDoc) {
     try {
@@ -68,13 +75,26 @@ export const loadSessionMcpCatalog = async (
 
   try {
     const handle = await input.repo.openFlockDoc(docId);
-    const catalog = getWorkspaceMcpCatalog(readWorkspaceFlockRowsFromFlock(handle.flock));
+    const rows = readWorkspaceFlockRowsFromFlock(handle.flock);
+    if (!getWorkspaceMcpEnabled(rows)) {
+      return DISABLED_SELECTION;
+    }
+    if (selectedIds.length === 0) {
+      return EMPTY_ENABLED_SELECTION;
+    }
+    const catalog = getWorkspaceMcpCatalog(rows);
     const env = input.env ?? process.env;
-    return (agentCapabilities) =>
-      resolveSessionMcpServers({ catalog, selectedIds, agentCapabilities, env });
+    return (agentCapabilities) => ({
+      mcpEnabled: true,
+      ...resolveSessionMcpServers({ catalog, selectedIds, agentCapabilities, env }),
+    });
   } catch (error) {
     const reason = formatErrorMessage(error);
     logger.debug(`[${sessionId}] Workspace MCP catalog read failed: ${reason}`);
-    return () => ({ servers: [], problems: [{ kind: 'catalog_unavailable', reason }] });
+    return () => ({
+      mcpEnabled: true,
+      servers: [],
+      problems: [{ kind: 'catalog_unavailable', reason }],
+    });
   }
 };

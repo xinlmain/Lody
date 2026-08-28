@@ -50,7 +50,12 @@ const settle = async (): Promise<void> => {
  * Minimal stand-in for the workspace runtime: one Flock document whose rows,
  * events, and first remote sync are driven by the test rather than a transport.
  */
-function createRuntime(workspaceId: string, rows: WorkspaceMcpServerMeta[], roles: AgentRole[] = []) {
+function createRuntime(
+  workspaceId: string,
+  rows: WorkspaceMcpServerMeta[],
+  roles: AgentRole[] = [],
+  mcpEnabled = true
+) {
   const listeners: Array<(batch: unknown) => void> = [];
   let completeFirstSync!: () => void;
   const firstSyncedWithRemote = new Promise<void>((resolve) => {
@@ -60,10 +65,15 @@ function createRuntime(workspaceId: string, rows: WorkspaceMcpServerMeta[], role
   const current = [...rows];
 
   const flock = {
-    scan: (options?: { prefix?: readonly unknown[] }) =>
-      options?.prefix?.[0] === 'agentRole'
-        ? roles.map((value) => ({ key: workspaceFlockKeys.agentRole(value.id), value }))
-        : current.map((value) => ({ key: workspaceFlockKeys.mcpServer(value.id), value })),
+    scan: (options?: { prefix?: readonly unknown[] }) => {
+      if (options?.prefix?.[0] === 'agentRole') {
+        return roles.map((value) => ({ key: workspaceFlockKeys.agentRole(value.id), value }));
+      }
+      if (options?.prefix?.[0] === 'mcpConfig') {
+        return [{ key: workspaceFlockKeys.mcpConfig(), value: { enabled: mcpEnabled } }];
+      }
+      return current.map((value) => ({ key: workspaceFlockKeys.mcpServer(value.id), value }));
+    },
     subscribe: (listener: (batch: unknown) => void) => {
       listeners.push(listener);
       return () => {
@@ -146,10 +156,12 @@ describe('workspace MCP catalog room', () => {
     lease.release();
   });
 
-  it('publishes both row families of the one workspace document', async () => {
-    const harness = createRuntime('workspace-families', [entry('server-1', 'Files')], [
-      roleRow('role-1', 'Reviewer'),
-    ]);
+  it('publishes the catalog row families of the one workspace document', async () => {
+    const harness = createRuntime(
+      'workspace-families',
+      [entry('server-1', 'Files')],
+      [roleRow('role-1', 'Reviewer')]
+    );
     const seen: WorkspaceCatalogSnapshot[] = [];
     const lease = acquireWorkspaceCatalog(harness.runtime, (snapshot) => seen.push(snapshot));
     await settle();
@@ -159,6 +171,16 @@ describe('workspace MCP catalog room', () => {
     expect(seen.at(-1)?.servers.map(({ name }) => name)).toEqual(['Files']);
     expect(seen.at(-1)?.roles.map(({ name }) => name)).toEqual(['Reviewer']);
 
+    lease.release();
+  });
+
+  it('publishes the workspace-wide MCP gate with the catalogs', async () => {
+    const harness = createRuntime('workspace-disabled', [], [], false);
+    const seen: WorkspaceCatalogSnapshot[] = [];
+    const lease = acquireWorkspaceCatalog(harness.runtime, (snapshot) => seen.push(snapshot));
+    await settle();
+
+    expect(seen.at(-1)?.mcpEnabled).toBe(false);
     lease.release();
   });
 });

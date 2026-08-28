@@ -37,8 +37,8 @@ const catalogFlock = flockWithRows([
 ]);
 
 describe('loadSessionMcpCatalog', () => {
-  it('does not open or sync a document for an empty selection', async () => {
-    const openFlockDoc = vi.fn();
+  it('still reads the workspace-wide gate for an empty catalog selection', async () => {
+    const openFlockDoc = vi.fn(async () => ({ flock: flockWithRows([]) }));
     const syncFlockDoc = vi.fn();
     const select = await loadSessionMcpCatalog({
       repo: { openFlockDoc },
@@ -48,9 +48,27 @@ describe('loadSessionMcpCatalog', () => {
       selectedIds: [],
       logger: { debug: vi.fn() },
     });
-    expect(select(undefined)).toEqual({ servers: [], problems: [] });
-    expect(openFlockDoc).not.toHaveBeenCalled();
-    expect(syncFlockDoc).not.toHaveBeenCalled();
+    expect(select(undefined)).toEqual({ mcpEnabled: true, servers: [], problems: [] });
+    expect(openFlockDoc).toHaveBeenCalledTimes(1);
+    expect(syncFlockDoc).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables built-in and catalog MCP together', async () => {
+    const select = await loadSessionMcpCatalog({
+      repo: {
+        openFlockDoc: vi.fn(async () => ({
+          flock: flockWithRows([
+            { key: ['mcpConfig', 'settings'], value: { enabled: false } },
+            ...catalogFlock.scan(),
+          ]),
+        })),
+      },
+      workspaceId,
+      sessionId,
+      selectedIds: [selectedId],
+      logger: { debug: vi.fn() },
+    });
+    expect(select(undefined)).toEqual({ mcpEnabled: false, servers: [], problems: [] });
   });
 
   it('reads the catalog and expands target-daemon environment variables', async () => {
@@ -63,6 +81,7 @@ describe('loadSessionMcpCatalog', () => {
       env: { NODE_BIN: 'node', ENTRYPOINT: 'server.js' },
     });
     expect(select(undefined)).toEqual({
+      mcpEnabled: true,
       servers: [{ name: 'filesystem', command: 'node', args: ['server.js'], env: [] }],
       problems: [],
     });
@@ -96,6 +115,7 @@ describe('loadSessionMcpCatalog', () => {
       logger: { debug: vi.fn() },
     });
     const result = select(undefined);
+    expect(result.mcpEnabled).toBe(true);
     expect(result.servers).toEqual([]);
     expect(result.problems).toEqual([
       { kind: 'catalog_unavailable', reason: 'database unavailable' },

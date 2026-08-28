@@ -2645,6 +2645,8 @@
   "settings.mcp.description": "Create the shared MCP catalog for this workspace. Each session can choose which servers to load.",
   "settings.mcp.dialogDescription": "This connection is shared with the workspace. Sessions choose which servers to load when the agent starts.",
   "settings.mcp.editTitle": "Edit MCP server",
+  "settings.mcp.enabled": "Enable MCP",
+  "settings.mcp.enabledHint": "When off, agents start without the built-in Lody MCP tools or any workspace MCP servers. Use this for gateways that allow only approved tools.",
   "settings.mcp.empty": "No MCP servers are configured for this workspace.",
   "settings.mcp.errors.duplicateName": "Server names must be unique in this workspace.",
   "settings.mcp.form.addArgument": "Add argument",

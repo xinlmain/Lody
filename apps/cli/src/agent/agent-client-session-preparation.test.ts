@@ -298,6 +298,30 @@ describe('AgentClient session preparation gate', () => {
     });
   });
 
+  it('mounts no MCP servers when the workspace-wide gate is disabled', async () => {
+    const client = new AgentClient({
+      logger: createLogger(),
+      sessionId: 'session-mcp-disabled' as SessionId,
+      workspaceId: 'workspace-1' as WorkspaceId,
+      machineId: 'machine-1' as MachineId,
+      terminalManager: {} as never,
+      onUpdateMessage: vi.fn(),
+      onRequestPermission: vi.fn(),
+      loadExternalMcpServers: async () => () => ({
+        mcpEnabled: false,
+        servers: [],
+        problems: [],
+      }),
+    });
+
+    await client.startSession({} as never, '/workdir');
+
+    expect(connectionMocks.newSession).toHaveBeenCalledWith({
+      cwd: '/workdir',
+      mcpServers: [],
+    });
+  });
+
   it('aborts while waiting for a claim without creating an ACP session', async () => {
     const target = deferred<{ workdir: string }>();
     const startupAbort = deferred<never>();

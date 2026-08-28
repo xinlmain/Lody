@@ -9,12 +9,14 @@ import {
   listWorkspaceAgentRoles,
   writeWorkspaceAgentRoleToFlock,
   getWorkspaceFlockDocId,
+  getWorkspaceMcpEnabled,
   listWorkspaceMcpServers,
   parseWorkspaceFlockRow,
   readWorkspaceFlockRowsFromFlock,
   serializeWorkspaceFlockKey,
   workspaceFlockKeys,
   writeWorkspaceMcpServerToFlock,
+  writeWorkspaceMcpConfigToFlock,
   type WorkspaceFlockKey,
   type WorkspaceFlockWritableFlock,
 } from '../src/workspace-flock';
@@ -89,7 +91,19 @@ describe('workspace Flock helpers', () => {
     expect(rows[serializeWorkspaceFlockKey(key)]).toEqual({ key, value: valid });
     expect(Object.keys(rows)).toHaveLength(1);
     // One prefixed scan per family, never an unprefixed full-document scan.
-    expect(flock.scanOptions).toEqual([{ prefix: ['mcpServer'] }, { prefix: ['agentRole'] }]);
+    expect(flock.scanOptions).toEqual([
+      { prefix: ['mcpServer'] },
+      { prefix: ['mcpConfig'] },
+      { prefix: ['agentRole'] },
+    ]);
+  });
+
+  it('defaults MCP enabled and round-trips the workspace-wide gate', () => {
+    const flock = new FakeWorkspaceFlock();
+    expect(getWorkspaceMcpEnabled(readWorkspaceFlockRowsFromFlock(flock))).toBe(true);
+    expect(writeWorkspaceMcpConfigToFlock(flock, { enabled: false })).toBe(true);
+    expect(writeWorkspaceMcpConfigToFlock(flock, { enabled: false })).toBe(false);
+    expect(getWorkspaceMcpEnabled(readWorkspaceFlockRowsFromFlock(flock))).toBe(false);
   });
 
   it('does not commit unchanged writes and deletes only once', () => {

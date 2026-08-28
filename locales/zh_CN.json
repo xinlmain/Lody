@@ -2645,6 +2645,8 @@
   "settings.mcp.description": "维护此工作区共享的 MCP 目录；每个会话可单独选择要加载的服务器。",
   "settings.mcp.dialogDescription": "该连接会与工作区共享；会话在 Agent 启动时选择要加载的服务器。",
   "settings.mcp.editTitle": "编辑 MCP 服务器",
+  "settings.mcp.enabled": "启用 MCP",
+  "settings.mcp.enabledHint": "关闭后，Agent 启动时不会加载 Lody 内置 MCP 工具或任何工作区 MCP 服务器。适用于只允许白名单工具的网关。",
   "settings.mcp.empty": "此工作区还没有配置 MCP 服务器。",
   "settings.mcp.errors.duplicateName": "同一工作区内的服务器名称不能重复。",
   "settings.mcp.form.addArgument": "添加参数",

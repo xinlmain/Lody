@@ -766,6 +766,9 @@ export class AgentClient implements acp.Client {
       const external = (await externalLoad)({
         http: this.agentMcpCapabilities?.http === true,
       });
+      if (!external.mcpEnabled) {
+        return [];
+      }
       for (const problem of external.problems) {
         this.options.onAgentWarning?.({
           message: formatMcpResolutionProblem(problem),

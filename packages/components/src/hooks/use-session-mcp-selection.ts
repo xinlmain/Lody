@@ -20,7 +20,7 @@ export function useSessionMcpSelection(
   menuOptions: { existingSession?: boolean; disabled?: boolean } = {}
 ): SessionMcpSelection {
   const { existingSession, disabled } = menuOptions;
-  const { servers, synced } = useWorkspaceMcpCatalog();
+  const { servers, synced, mcpEnabled } = useWorkspaceMcpCatalog();
   const persistedKey = persistedIds?.join('\0');
   const [override, setOverride] = useState<McpServerId[] | undefined>();
 
@@ -45,7 +45,7 @@ export function useSessionMcpSelection(
      is a per-turn attachment-shaped choice, not a run knob. */
   const menu = useMemo<AttachmentAddMenuMcp | undefined>(
     () =>
-      servers.length > 0
+      mcpEnabled && servers.length > 0
         ? {
             servers,
             selectedIds,
@@ -54,7 +54,7 @@ export function useSessionMcpSelection(
             disabled: disabled ?? false,
           }
         : undefined,
-    [disabled, existingSession, selectedIds, servers, setSelectedIds]
+    [disabled, existingSession, mcpEnabled, selectedIds, servers, setSelectedIds]
   );
 
   return { servers, selectedIds, setSelectedIds, menu };
